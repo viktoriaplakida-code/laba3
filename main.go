@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"bookcatalog/analyzer"
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/books"
+	"github.com/viktoriaplakida-code/laba3/analyzer"
 )
 
 const programName = "bookcatalog"
@@ -23,14 +23,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		args = args[1:]
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "Помилка: потрібна підкоманда. Використайте: help, analyze або version")
-		return 2
+		printHelp(stdout)
+		return 0
 	}
 
 	switch args[0] {
 	case "analyze":
 		return runAnalyze(args[1:], stdout, stderr)
-	case "help":
+	case "help", "-h", "--help":
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, "Помилка: підкоманда help не приймає параметрів")
 			return 2
@@ -51,6 +51,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runAnalyze(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		printAnalyzeHelp(stdout)
+		return 0
+	}
+
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 
@@ -72,12 +77,34 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Помилка: зайві аргументи")
 		return 2
 	}
+
+	countPassed := false
+	subjectPassed := false
+	seedPassed := false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "count":
+			countPassed = true
+		case "subject":
+			subjectPassed = true
+		case "seed":
+			seedPassed = true
+		}
+	})
+	if !countPassed {
+		fmt.Fprintln(stderr, "Помилка: прапорець --count є обов'язковим")
+		return 2
+	}
 	if count < 5 || count > 100 {
 		fmt.Fprintln(stderr, "Помилка: --count має бути цілим числом від 5 до 100")
 		return 2
 	}
 
 	subject = strings.TrimSpace(subject)
+	if !subjectPassed {
+		fmt.Fprintln(stderr, "Помилка: прапорець --subject є обов'язковим")
+		return 2
+	}
 	if subject == "" {
 		fmt.Fprintln(stderr, "Помилка: --subject не може бути порожнім")
 		return 2
@@ -89,12 +116,6 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 
 	var values []int
 	var err error
-	seedPassed := false
-	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "seed" {
-			seedPassed = true
-		}
-	})
 	if seedPassed {
 		values, err = books.GenerateWithSeed(count, subject, seed)
 	} else {
@@ -126,7 +147,13 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 
 func printHelp(w io.Writer) {
 	fmt.Fprintf(w, "%s — Книжковий каталог\n", programName)
-	fmt.Fprintln(w, "Наскрізний варіант: Аналіз кількості сторінок книг")
+	fmt.Fprintln(w, "Лабораторна №3. Варіант №27 — Книжковий каталог")
+	fmt.Fprintln(w, "Наскрізний предмет: Аналіз кількості сторінок книг")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Запуск через go run:")
+	fmt.Fprintln(w, "  go run . -- help")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Коротка\"")
+	fmt.Fprintln(w, "  go run . -- version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Команди:")
 	fmt.Fprintln(w, "  analyze --count 20 --subject \"Коротка\" [--seed 42]")
@@ -137,6 +164,21 @@ func printHelp(w io.Writer) {
 	fmt.Fprintln(w, "  --count  кількість книг від 5 до 100")
 	fmt.Fprintln(w, "  --subject непорожня назва категорії до 100 символів")
 	fmt.Fprintln(w, "  --seed необов'язкове цілочислове seed")
+}
+
+func printAnalyzeHelp(w io.Writer) {
+	fmt.Fprintln(w, "Команда: analyze")
+	fmt.Fprintln(w, "Призначення: аналіз кількості сторінок книг")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Обов'язкові параметри:")
+	fmt.Fprintln(w, "  --count  кількість книг від 5 до 100")
+	fmt.Fprintln(w, "  --subject непорожня назва категорії до 100 символів")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Необов'язковий параметр:")
+	fmt.Fprintln(w, "  --seed цілочислове seed")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Приклад:")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\"")
 }
 
 func printResult(w io.Writer, dataset analyzer.BookDataset, result analyzer.BookResult) {

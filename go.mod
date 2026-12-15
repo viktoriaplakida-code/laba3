@@ -1,4 +1,4 @@
-module bookcatalog
+module github.com/viktoriaplakida-code/laba3
 
 go 1.27.1
 
