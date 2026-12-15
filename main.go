@@ -1,259 +1,201 @@
 package main
 
 import (
-	"bufio"
+	"flag"
 	"fmt"
+	"io"
 	"os"
-	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"bookcatalog/analyzer"
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/books"
 )
 
-func getCategory(pages int) string {
-	switch {
-	case pages <= 150:
-		return "Коротка"
-	case pages <= 400:
-		return "Середня"
-	case pages <= 800:
-		return "Велика"
-	default:
-		return "Дуже велика"
-	}
-}
-
-func repeatsByLoops(values []int) map[int]int {
-	result := make(map[int]int)
-
-	for i := 0; i < len(values); i++ {
-		count := 0
-
-		for j := 0; j < len(values); j++ {
-			if values[i] == values[j] {
-				count++
-			}
-		}
-
-		if count > 1 {
-			result[values[i]] = count
-		}
-	}
-
-	return result
-}
-
-func repeatsByMap(values []int) map[int]int {
-	result := make(map[int]int)
-
-	for _, value := range values {
-		result[value]++
-	}
-
-	for value, count := range result {
-		if count == 1 {
-			delete(result, value)
-		}
-	}
-
-	return result
-}
-
-func checkRange(values []int) bool {
-	for _, value := range values {
-		if value < 20 || value > 2000 {
-			return false
-		}
-	}
-	return true
-}
-
-func readPageBound(reader *bufio.Reader, prompt string) (int, error) {
-	fmt.Print(prompt)
-	input, err := reader.ReadString('\n')
-	if err != nil && len(input) == 0 {
-		return 0, err
-	}
-
-	value, err := strconv.Atoi(strings.TrimSpace(input))
-	if err != nil {
-		return 0, err
-	}
-	return value, nil
-}
+const (
+	appName = "Книжковий каталог"
+	version = "lab-03"
+)
 
 func main() {
-	reader := bufio.NewReader(os.Stdin)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
 
-	var count int
-
-	fmt.Print("Введіть кількість книг (5–100): ")
-	countInput, err := reader.ReadString('\n')
-	if err != nil && len(countInput) == 0 {
-		fmt.Println("Помилка читання кількості книг.")
-		return
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
 	}
-	count, err = strconv.Atoi(strings.TrimSpace(countInput))
-	if err != nil || count < 5 || count > 100 {
-		fmt.Println("Помилка: кількість книг має бути від 5 до 100.")
-		return
+	if len(args) == 0 {
+		printHelp(stdout)
+		return 2
 	}
 
-	fmt.Print("Введіть категорію книг: ")
-	category, err := reader.ReadString('\n')
-	if err != nil && len(category) == 0 {
-		fmt.Println("Помилка читання категорії.")
-		return
+	switch args[0] {
+	case "analyze":
+		return runAnalyze(args[1:], stdout, stderr)
+	case "help":
+		if len(args) != 1 {
+			fmt.Fprintln(stderr, "Помилка: підкоманда help не приймає параметри.")
+			return 2
+		}
+		printHelp(stdout)
+		return 0
+	case "version":
+		if len(args) != 1 {
+			fmt.Fprintln(stderr, "Помилка: підкоманда version не приймає параметри.")
+			return 2
+		}
+		fmt.Fprintln(stdout, appName+" "+version)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "Помилка: невідома підкоманда %q.\n", args[0])
+		return 2
 	}
-	category = strings.TrimSpace(category)
+}
 
-	if category == "" {
-		fmt.Println("Помилка: категорія не може бути порожньою.")
-		return
+func printHelp(w io.Writer) {
+	fmt.Fprintf(w, "%s — Варіант 29: Книжковий каталог\n", appName)
+	fmt.Fprintln(w, "Підкоманди:")
+	fmt.Fprintln(w, "  analyze  проаналізувати кількість сторінок книг")
+	fmt.Fprintln(w, "  help     показати довідку")
+	fmt.Fprintln(w, "  version  показати версію")
+	fmt.Fprintln(w, "\nВикористання:")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\"")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\" --seed 42")
+}
+
+func runAnalyze(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	count := 0
+	subject := ""
+	seed := int64(0)
+	hasSeed := false
+
+	fs.IntVar(&count, "count", 0, "кількість книг від 5 до 100")
+	fs.StringVar(&subject, "subject", "", "категорія книг")
+	fs.Func("seed", "seed для відтворюваної генерації", func(value string) error {
+		var err error
+		seed, err = parseSeed(value)
+		if err != nil {
+			return err
+		}
+		hasSeed = true
+		return nil
+	})
+	fs.Usage = func() {
+		fmt.Fprintln(stdout, "Використання:")
+		fmt.Fprintln(stdout, "  analyze --count <5-100> --subject <категорія> [--seed <число>]")
+		fmt.Fprintln(stdout, "\nПараметри:")
+		fmt.Fprintln(stdout, "  --count   кількість книг від 5 до 100")
+		fmt.Fprintln(stdout, "  --subject категорія книг")
+		fmt.Fprintln(stdout, "  --seed    необов'язковий seed")
 	}
 
-	values, err := books.Generate(count, category)
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		fmt.Fprintln(stderr, "Помилка: неправильні аргументи або прапорець.")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintf(stderr, "Помилка: зайві аргументи: %q.\n", strings.Join(fs.Args(), " "))
+		return 2
+	}
+
+	countSet := false
+	subjectSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "count" {
+			countSet = true
+		}
+		if f.Name == "subject" {
+			subjectSet = true
+		}
+	})
+	if !countSet {
+		fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --count не передано.")
+		return 2
+	}
+	if count < 5 || count > 100 {
+		fmt.Fprintln(stderr, "Помилка: --count має бути від 5 до 100.")
+		return 2
+	}
+	if !subjectSet {
+		fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --subject не передано.")
+		return 2
+	}
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		fmt.Fprintln(stderr, "Помилка: --subject не може бути порожнім.")
+		return 2
+	}
+	if utf8.RuneCountInString(subject) > 100 {
+		fmt.Fprintln(stderr, "Помилка: --subject не може бути довшим за 100 символів.")
+		return 2
+	}
+
+	var values []int
+	var err error
+	if hasSeed {
+		values, err = books.GenerateWithSeed(count, subject, seed)
+	} else {
+		values, err = books.Generate(count, subject)
+	}
 	if err != nil {
-		fmt.Println("Помилка генерації:", err)
-		return
+		fmt.Fprintf(stderr, "Помилка генерації: %v\n", err)
+		return 2
 	}
 
-	if len(values) != count {
-		fmt.Println("Помилка: генератор повернув неправильну кількість значень.")
-		return
-	}
-
-	if !checkRange(values) {
-		fmt.Println("Помилка: сторінки мають бути в межах 20–2000.")
-		return
-	}
-
-	fmt.Println("\nКнижкова категорія:", category)
-	fmt.Println("Кількість книг:", len(values))
-	fmt.Println("Кількість сторінок кожної книги:")
-
-	for i, pages := range values {
-		fmt.Printf("Книга №%d: %d сторінок (%s)\n",
-			i+1, pages, getCategory(pages))
-	}
-
-	minPages, err := readPageBound(reader, "\nВведіть мінімальну кількість сторінок (20–2000): ")
+	dataset, err := analyzer.NewBookDataset(subject, values)
 	if err != nil {
-		fmt.Println("Помилка: введіть ціле число для нижньої межі.")
-		return
+		fmt.Fprintf(stderr, "Помилка даних: %v\n", err)
+		return 3
 	}
-
-	maxPages, err := readPageBound(reader, "Введіть максимальну кількість сторінок (20–2000): ")
+	report, err := dataset.Analyze()
 	if err != nil {
-		fmt.Println("Помилка: введіть ціле число для верхньої межі.")
-		return
+		fmt.Fprintf(stderr, "Помилка аналізу: %v\n", err)
+		return 3
 	}
+	printReport(stdout, subject, report)
+	return 0
+}
 
-	if minPages < 20 || maxPages > 2000 || maxPages < 20 || minPages > 2000 {
-		fmt.Println("Помилка: межі мають бути в діапазоні 20–2000.")
-		return
+func parseSeed(value string) (int64, error) {
+	seed, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("значення seed має бути цілим числом")
 	}
-	if minPages > maxPages {
-		fmt.Println("Помилка: мінімальна межа не може бути більшою за максимальну.")
-		return
+	return seed, nil
+}
+
+func printReport(w io.Writer, subject string, report analyzer.BookReport) {
+	fmt.Fprintf(w, "Книжкова категорія: %s\n", subject)
+	fmt.Fprintf(w, "Кількість книг: %d\n", report.Count)
+	fmt.Fprintln(w, "Кількість сторінок кожної книги:")
+	for i, pages := range report.Pages {
+		fmt.Fprintf(w, "Книга №%d: %d сторінок (%s)\n", i+1, pages, analyzer.CategoryName(pages))
 	}
-
-	matchingBooks := 0
-	for _, pages := range values {
-		if pages >= minPages && pages <= maxPages {
-			matchingBooks++
-		}
+	fmt.Fprintf(w, "\nСума сторінок: %d\n", report.Sum)
+	fmt.Fprintf(w, "Мінімум: %d сторінок\n", report.Min)
+	fmt.Fprintf(w, "Максимум: %d сторінок\n", report.Max)
+	fmt.Fprintf(w, "Середнє: %.2f сторінок\n", report.Average)
+	fmt.Fprintln(w, "\nКАТЕГОРІЇ КНИГ")
+	for _, category := range report.Categories {
+		fmt.Fprintf(w, "%s (%s): %d\n", category.Name, category.Range, category.Count)
 	}
-	fmt.Printf("Кількість книг у діапазоні %d–%d сторінок: %d\n",
-		minPages, maxPages, matchingBooks)
-
-	minValue := values[0]
-	maxValue := values[0]
-	sum := 0
-
-	categoryCounts := map[string]int{
-		"Коротка":     0,
-		"Середня":     0,
-		"Велика":      0,
-		"Дуже велика": 0,
-	}
-
-	for _, pages := range values {
-		sum += pages
-
-		if pages < minValue {
-			minValue = pages
-		}
-		if pages > maxValue {
-			maxValue = pages
-		}
-
-		categoryCounts[getCategory(pages)]++
-	}
-
-	average := float64(sum) / float64(len(values))
-
-	fmt.Println("\n    РЕЗУЛЬТАТИ ")
-	fmt.Printf("Сума сторінок: %d\n", sum)
-	fmt.Printf("Мінімум: %d сторінок\n", minValue)
-	fmt.Printf("Максимум: %d сторінок\n", maxValue)
-	fmt.Printf("Середнє: %.2f сторінок\n", average)
-
-	fmt.Println("\n    КАТЕГОРІЇ КНИГ ")
-	fmt.Printf("Короткі (20–150): %d\n", categoryCounts["Коротка"])
-	fmt.Printf("Середні (151–400): %d\n", categoryCounts["Середня"])
-	fmt.Printf("Великі (401–800): %d\n", categoryCounts["Велика"])
-	fmt.Printf("Дуже великі (801–2000): %d\n",
-		categoryCounts["Дуже велика"])
-
-	loopRepeats := repeatsByLoops(values)
-	mapRepeats := repeatsByMap(values)
-
-	fmt.Println("\n    ПОВТОРИ: ВКЛАДЕНІ ЦИКЛИ ")
-	if len(loopRepeats) == 0 {
-		fmt.Println("Повторів немає.")
+	fmt.Fprintln(w, "\nПОВТОРИ")
+	if len(report.Repeats) == 0 {
+		fmt.Fprintln(w, "Повторів немає.")
 	} else {
-		for value, count := range loopRepeats {
-			fmt.Printf("%d сторінок — %d раз(и)\n", value, count)
+		for _, repeat := range report.Repeats {
+			fmt.Fprintf(w, "%d сторінок — %d раз(и)\n", repeat.Pages, repeat.Count)
 		}
 	}
-
-	fmt.Println("\n    ПОВТОРИ: MAP ")
-	if len(mapRepeats) == 0 {
-		fmt.Println("Повторів немає.")
-	} else {
-		for value, count := range mapRepeats {
-			fmt.Printf("%d сторінок — %d раз(и)\n", value, count)
-		}
+	fmt.Fprintln(w, "\nПЕРЕВІРКА МЕЖ КАТЕГОРІЙ")
+	for _, pages := range []int{150, 151, 400, 401, 800, 801} {
+		fmt.Fprintf(w, "%d сторінок -> %s\n", pages, analyzer.CategoryName(pages))
 	}
-	fmt.Println("\n    ПЕРЕВІРКА МЕЖ КАТЕГОРІЙ ")
-	boundaries := []int{150, 151, 400, 401, 800, 801}
-
-	for _, pages := range boundaries {
-		fmt.Printf("%d сторінок -> %s\n", pages, getCategory(pages))
-	}
-
-	_, emptyErr := books.Generate(5, "")
-	if emptyErr != nil {
-		fmt.Println("\nПеревірка порожньої категорії: успішно, отримано помилку.")
-	} else {
-		fmt.Println("\nПОМИЛКА ПЕРЕВІРКИ: порожня категорія не відхилена.")
-	}
-
-	first, err1 := books.GenerateWithSeed(count, category, 42)
-	second, err2 := books.GenerateWithSeed(count, category, 42)
-	third, err3 := books.GenerateWithSeed(count, category, 43)
-
-	fmt.Println("\n    ПЕРЕВІРКА SEED   ")
-
-	if err1 != nil || err2 != nil || err3 != nil {
-		fmt.Println("Не вдалося виконати перевірку seed.")
-	} else {
-		fmt.Println("Однаковий seed дає однакові дані:",
-			reflect.DeepEqual(first, second))
-		fmt.Println("Зміна seed змінює дані:",
-			!reflect.DeepEqual(first, third))
-	}
-
 }
