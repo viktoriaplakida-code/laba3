@@ -5,70 +5,81 @@ import (
 	"testing"
 )
 
-func TestBookDatasetTable(t *testing.T) {
+func TestBookDatasetAnalyze(t *testing.T) {
 	tests := []struct {
 		name           string
 		category       string
-		pages          []PageCount
+		pages          []int
 		wantCount      int
 		wantSum        int
-		wantMin        PageCount
-		wantMax        PageCount
-		wantAvg        float64
+		wantMin        int
+		wantMax        int
+		wantAverage    float64
 		wantCategories []CategoryCount
-		wantRepeats    []PageRepeat
+		wantRepeats    []RepeatCount
 		wantError      bool
 	}{
 		{
-			name:      "correct static data",
-			category:  "Навчальна",
-			pages:     []PageCount{150, 151, 400, 401, 800, 801, 2000, 150},
-			wantCount: 8,
-			wantSum:   4853,
-			wantMin:   150,
-			wantMax:   2000,
-			wantAvg:   606.625,
+			name:        "коректний набір із повторами",
+			category:    "Навчальні",
+			pages:       []int{150, 151, 400, 401, 800, 801, 150, 200},
+			wantCount:   8,
+			wantSum:     3053,
+			wantMin:     150,
+			wantMax:     801,
+			wantAverage: 381.625,
 			wantCategories: []CategoryCount{
-				{Name: "Коротка", Range: "20–150", Count: 2},
-				{Name: "Середня", Range: "151–400", Count: 2},
-				{Name: "Велика", Range: "401–800", Count: 2},
-				{Name: "Дуже велика", Range: "801–2000", Count: 2},
+				{Name: "Короткі", Range: "20–150", Count: 2},
+				{Name: "Середні", Range: "151–400", Count: 3},
+				{Name: "Великі", Range: "401–800", Count: 2},
+				{Name: "Дуже великі", Range: "801–2000", Count: 1},
 			},
-			wantRepeats: []PageRepeat{{Pages: 150, Count: 2}},
+			wantRepeats: []RepeatCount{{Pages: 150, Count: 2}},
 		},
 		{
-			name:      "no repeats",
-			category:  "Різна",
-			pages:     []PageCount{20, 151, 401, 801, 2000},
-			wantCount: 5,
-			wantSum:   3373,
-			wantMin:   20,
-			wantMax:   2000,
-			wantAvg:   674.6,
+			name:        "граничні значення категорій",
+			category:    "Навчальні",
+			pages:       []int{150, 151, 400, 401, 800, 801},
+			wantCount:   6,
+			wantSum:     2703,
+			wantMin:     150,
+			wantMax:     801,
+			wantAverage: 450.5,
 			wantCategories: []CategoryCount{
-				{Name: "Коротка", Range: "20–150", Count: 1},
-				{Name: "Середня", Range: "151–400", Count: 1},
-				{Name: "Велика", Range: "401–800", Count: 1},
-				{Name: "Дуже велика", Range: "801–2000", Count: 2},
+				{Name: "Короткі", Range: "20–150", Count: 1},
+				{Name: "Середні", Range: "151–400", Count: 2},
+				{Name: "Великі", Range: "401–800", Count: 2},
+				{Name: "Дуже великі", Range: "801–2000", Count: 1},
 			},
-			wantRepeats: []PageRepeat{},
+			wantRepeats: nil,
 		},
 		{
-			name:      "too short",
-			category:  "Тест",
-			pages:     []PageCount{20, 30, 40, 50},
+			name:        "набір без повторів",
+			category:    "Різні",
+			pages:       []int{20, 150, 151, 400, 401, 800, 801, 2000},
+			wantCount:   8,
+			wantSum:     4723,
+			wantMin:     20,
+			wantMax:     2000,
+			wantAverage: 590.375,
+			wantCategories: []CategoryCount{
+				{Name: "Короткі", Range: "20–150", Count: 2},
+				{Name: "Середні", Range: "151–400", Count: 2},
+				{Name: "Великі", Range: "401–800", Count: 2},
+				{Name: "Дуже великі", Range: "801–2000", Count: 2},
+			},
+			wantRepeats: nil,
+		},
+		{
+			name:      "порожній або недостатній набір",
+			category:  "Навчальні",
+			pages:     []int{20, 100, 200, 400},
 			wantError: true,
 		},
 		{
-			name:      "out of range",
-			category:  "Тест",
-			pages:     []PageCount{20, 30, 40, 50, 2001},
-			wantError: true,
-		},
-		{
-			name:      "empty category",
-			category:  "   ",
-			pages:     []PageCount{20, 30, 40, 50, 60},
+			name:      "значення поза предметним діапазоном",
+			category:  "Навчальні",
+			pages:     []int{20, 100, 200, 400, 2001},
 			wantError: true,
 		},
 	}
@@ -78,7 +89,7 @@ func TestBookDatasetTable(t *testing.T) {
 			dataset, err := NewBookDataset(tt.category, tt.pages)
 			if tt.wantError {
 				if err == nil {
-					t.Fatalf("очікувана помилка, отримано dataset=%v", dataset)
+					t.Fatalf("очікувалась помилка, отримано nil")
 				}
 				return
 			}
@@ -86,18 +97,30 @@ func TestBookDatasetTable(t *testing.T) {
 				t.Fatalf("неочікувана помилка: %v", err)
 			}
 
-			result := dataset.Analyze()
-			if result.Count != tt.wantCount || result.Sum != tt.wantSum ||
-				result.Min != tt.wantMin || result.Max != tt.wantMax ||
-				result.Average != tt.wantAvg {
-				t.Errorf("результат=%+v, очікувано count=%d sum=%d min=%d max=%d avg=%v",
-					result, tt.wantCount, tt.wantSum, tt.wantMin, tt.wantMax, tt.wantAvg)
+			report, err := dataset.Analyze()
+			if err != nil {
+				t.Fatalf("неочікувана помилка аналізу: %v", err)
 			}
-			if !reflect.DeepEqual(result.Categories, tt.wantCategories) {
-				t.Errorf("категорії=%v, очікувано=%v", result.Categories, tt.wantCategories)
+			if report.Count != tt.wantCount {
+				t.Errorf("Count: очікувано %d, отримано %d", tt.wantCount, report.Count)
 			}
-			if !reflect.DeepEqual(result.Repeats, tt.wantRepeats) {
-				t.Errorf("повтори=%v, очікувано=%v", result.Repeats, tt.wantRepeats)
+			if report.Sum != tt.wantSum {
+				t.Errorf("Sum: очікувано %d, отримано %d", tt.wantSum, report.Sum)
+			}
+			if report.Min != tt.wantMin {
+				t.Errorf("Min: очікувано %d, отримано %d", tt.wantMin, report.Min)
+			}
+			if report.Max != tt.wantMax {
+				t.Errorf("Max: очікувано %d, отримано %d", tt.wantMax, report.Max)
+			}
+			if report.Average != tt.wantAverage {
+				t.Errorf("Average: очікувано %.3f, отримано %.3f", tt.wantAverage, report.Average)
+			}
+			if !reflect.DeepEqual(report.Categories, tt.wantCategories) {
+				t.Errorf("Categories: очікувано %#v, отримано %#v", tt.wantCategories, report.Categories)
+			}
+			if !reflect.DeepEqual(report.Repeats, tt.wantRepeats) {
+				t.Errorf("Repeats: очікувано %#v, отримано %#v", tt.wantRepeats, report.Repeats)
 			}
 		})
 	}

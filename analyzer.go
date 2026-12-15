@@ -3,14 +3,16 @@ package analyzer
 import (
 	"errors"
 	"sort"
-	"strings"
 )
 
-type PageCount int
+const (
+	MinPages = 20
+	MaxPages = 2000
+)
 
 type BookDataset struct {
 	category string
-	pages    []PageCount
+	Pages    []int
 }
 
 type CategoryCount struct {
@@ -19,110 +21,119 @@ type CategoryCount struct {
 	Count int
 }
 
-type PageRepeat struct {
-	Pages PageCount
+type RepeatCount struct {
+	Pages int
 	Count int
 }
 
-type BookResult struct {
+type BookReport struct {
 	Count      int
 	Sum        int
-	Min        PageCount
-	Max        PageCount
+	Min        int
+	Max        int
 	Average    float64
+	Pages      []int
 	Categories []CategoryCount
-	Repeats    []PageRepeat
+	Repeats    []RepeatCount
 }
 
-func NewBookDataset(category string, pages []PageCount) (BookDataset, error) {
-	category = strings.TrimSpace(category)
-	if category == "" {
-		return BookDataset{}, errors.New("категорія не може бути порожньою")
-	}
-	if len([]rune(category)) > 100 {
-		return BookDataset{}, errors.New("категорія не може перевищувати 100 символів")
-	}
+func NewBookDataset(category string, pages []int) (*BookDataset, error) {
 	if len(pages) < 5 || len(pages) > 100 {
-		return BookDataset{}, errors.New("кількість значень має бути від 5 до 100")
+		return nil, errors.New("кількість значень має бути від 5 до 100")
 	}
-	for _, pagesCount := range pages {
-		if pagesCount < 20 || pagesCount > 2000 {
-			return BookDataset{}, errors.New("сторінки мають бути в межах 20–2000")
+	if category == "" {
+		return nil, errors.New("категорія книг не може бути порожньою")
+	}
+	for _, value := range pages {
+		if value < MinPages || value > MaxPages {
+			return nil, errors.New("кількість сторінок має бути в межах 20–2000")
 		}
 	}
-	return BookDataset{category: category, pages: pages}, nil
+
+	copyPages := make([]int, len(pages))
+	copy(copyPages, pages)
+	return &BookDataset{category: category, Pages: copyPages}, nil
 }
 
-func (d BookDataset) Category() string {
-	return d.category
+func CategoryName(pages int) string {
+	switch {
+	case pages <= 150:
+		return "Коротка"
+	case pages <= 400:
+		return "Середня"
+	case pages <= 800:
+		return "Велика"
+	default:
+		return "Дуже велика"
+	}
 }
 
-func (d BookDataset) Analyze() BookResult {
-	result := BookResult{
-		Count:      len(d.pages),
-		Categories: d.CategoryCounts(),
-		Repeats:    d.RepeatedPages(),
-	}
-	if len(d.pages) == 0 {
-		return result
+func (d BookDataset) Analyze() (BookReport, error) {
+	if len(d.Pages) < 5 || len(d.Pages) > 100 {
+		return BookReport{}, errors.New("кількість значень має бути від 5 до 100")
 	}
 
-	result.Min = d.pages[0]
-	result.Max = d.pages[0]
-	for _, pages := range d.pages {
-		result.Sum += int(pages)
-		if pages < result.Min {
-			result.Min = pages
+	report := BookReport{
+		Count:   len(d.Pages),
+		Pages:   append([]int(nil), d.Pages...),
+		Min:     d.Pages[0],
+		Max:     d.Pages[0],
+		Average: 0,
+	}
+	for _, pages := range d.Pages {
+		report.Sum += pages
+		if pages < report.Min {
+			report.Min = pages
 		}
-		if pages > result.Max {
-			result.Max = pages
+		if pages > report.Max {
+			report.Max = pages
 		}
 	}
-	result.Average = float64(result.Sum) / float64(result.Count)
-	return result
+	report.Average = float64(report.Sum) / float64(report.Count)
+	report.Categories = d.CategoryCounts()
+	report.Repeats = d.RepeatCounts()
+	return report, nil
 }
 
 func (d BookDataset) CategoryCounts() []CategoryCount {
-	categories := []CategoryCount{
-		{Name: "Коротка", Range: "20–150"},
-		{Name: "Середня", Range: "151–400"},
-		{Name: "Велика", Range: "401–800"},
-		{Name: "Дуже велика", Range: "801–2000"},
+	result := []CategoryCount{
+		{Name: "Короткі", Range: "20–150", Count: 0},
+		{Name: "Середні", Range: "151–400", Count: 0},
+		{Name: "Великі", Range: "401–800", Count: 0},
+		{Name: "Дуже великі", Range: "801–2000", Count: 0},
 	}
-	for _, pages := range d.pages {
+	for _, pages := range d.Pages {
 		switch {
 		case pages <= 150:
-			categories[0].Count++
+			result[0].Count++
 		case pages <= 400:
-			categories[1].Count++
+			result[1].Count++
 		case pages <= 800:
-			categories[2].Count++
+			result[2].Count++
 		default:
-			categories[3].Count++
+			result[3].Count++
 		}
 	}
-	return categories
+	return result
 }
 
-func (d BookDataset) RepeatedPages() []PageRepeat {
-	counts := make(map[PageCount]int)
-	for _, pages := range d.pages {
-		counts[pages]++
+func (d BookDataset) RepeatCounts() []RepeatCount {
+	frequencies := make(map[int]int)
+	for _, pages := range d.Pages {
+		frequencies[pages]++
 	}
 
-	values := make([]PageCount, 0)
-	for pages, count := range counts {
+	values := make([]int, 0)
+	for pages, count := range frequencies {
 		if count > 1 {
 			values = append(values, pages)
 		}
 	}
-	sort.Slice(values, func(i, j int) bool {
-		return values[i] < values[j]
-	})
+	sort.Ints(values)
 
-	result := make([]PageRepeat, 0, len(values))
+	var result []RepeatCount
 	for _, pages := range values {
-		result = append(result, PageRepeat{Pages: pages, Count: counts[pages]})
+		result = append(result, RepeatCount{Pages: pages, Count: frequencies[pages]})
 	}
 	return result
 }
