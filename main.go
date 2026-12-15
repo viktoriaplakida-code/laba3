@@ -9,13 +9,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/books"
+	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/goldprice"
 	"github.com/viktoriaplakida-code/laba3/analyzer"
 )
 
 const (
-	appName = "Книжковий каталог"
-	version = "lab-03"
+	appName = "gold-price-analyzer"
+	version = "1.0.0"
 )
 
 func main() {
@@ -55,14 +55,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func printHelp(w io.Writer) {
-	fmt.Fprintf(w, "%s — Варіант 29: Книжковий каталог\n", appName)
+	fmt.Fprintf(w, "%s — Варіант 14: Ціна грама золота\n", appName)
 	fmt.Fprintln(w, "Підкоманди:")
-	fmt.Fprintln(w, "  analyze  проаналізувати кількість сторінок книг")
+	fmt.Fprintln(w, "  analyze  проаналізувати ціну золота")
 	fmt.Fprintln(w, "  help     показати довідку")
 	fmt.Fprintln(w, "  version  показати версію")
 	fmt.Fprintln(w, "\nВикористання:")
-	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\"")
-	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\" --seed 42")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"2025\"")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"2025\" --seed 42")
 }
 
 func runAnalyze(args []string, stdout, stderr io.Writer) int {
@@ -73,8 +73,8 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	seed := int64(0)
 	hasSeed := false
 
-	fs.IntVar(&count, "count", 0, "кількість книг від 5 до 100")
-	fs.StringVar(&subject, "subject", "", "категорія книг")
+	fs.IntVar(&count, "count", 0, "кількість значень від 5 до 100")
+	fs.StringVar(&subject, "subject", "", "рік аналізу")
 	fs.Func("seed", "seed для відтворюваної генерації", func(value string) error {
 		var err error
 		seed, err = parseSeed(value)
@@ -86,10 +86,10 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	})
 	fs.Usage = func() {
 		fmt.Fprintln(stdout, "Використання:")
-		fmt.Fprintln(stdout, "  analyze --count <5-100> --subject <категорія> [--seed <число>]")
+		fmt.Fprintln(stdout, "  analyze --count <5-100> --subject <рік> [--seed <число>]")
 		fmt.Fprintln(stdout, "\nПараметри:")
-		fmt.Fprintln(stdout, "  --count   кількість книг від 5 до 100")
-		fmt.Fprintln(stdout, "  --subject категорія книг")
+		fmt.Fprintln(stdout, "  --count   кількість значень від 5 до 100")
+		fmt.Fprintln(stdout, "  --subject рік аналізу")
 		fmt.Fprintln(stdout, "  --seed    необов'язковий seed")
 	}
 
@@ -137,29 +137,34 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	var values []int
+	var values []float64
 	var err error
 	if hasSeed {
-		values, err = books.GenerateWithSeed(count, subject, seed)
+		values, err = goldprice.GenerateWithSeed(count, subject, seed)
 	} else {
-		values, err = books.Generate(count, subject)
+		values, err = goldprice.Generate(count, subject)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Помилка генерації: %v\n", err)
 		return 2
 	}
 
-	dataset, err := analyzer.NewBookDataset(subject, values)
+	dataset, err := analyzer.NewGoldPriceSeries(subject, values)
 	if err != nil {
 		fmt.Fprintf(stderr, "Помилка даних: %v\n", err)
 		return 3
 	}
-	report, err := dataset.Analyze()
+	report, err := dataset.CalculateStatistics()
 	if err != nil {
 		fmt.Fprintf(stderr, "Помилка аналізу: %v\n", err)
 		return 3
 	}
-	printReport(stdout, subject, report)
+	categories, err := dataset.CalculateCategories()
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка аналізу: %v\n", err)
+		return 3
+	}
+	printReport(stdout, subject, dataset, report, categories)
 	return 0
 }
 
@@ -171,31 +176,31 @@ func parseSeed(value string) (int64, error) {
 	return seed, nil
 }
 
-func printReport(w io.Writer, subject string, report analyzer.BookReport) {
-	fmt.Fprintf(w, "Книжкова категорія: %s\n", subject)
-	fmt.Fprintf(w, "Кількість книг: %d\n", report.Count)
-	fmt.Fprintln(w, "Кількість сторінок кожної книги:")
-	for i, pages := range report.Pages {
-		fmt.Fprintf(w, "Книга №%d: %d сторінок (%s)\n", i+1, pages, analyzer.CategoryName(pages))
-	}
-	fmt.Fprintf(w, "\nСума сторінок: %d\n", report.Sum)
-	fmt.Fprintf(w, "Мінімум: %d сторінок\n", report.Min)
-	fmt.Fprintf(w, "Максимум: %d сторінок\n", report.Max)
-	fmt.Fprintf(w, "Середнє: %.2f сторінок\n", report.Average)
-	fmt.Fprintln(w, "\nКАТЕГОРІЇ КНИГ")
-	for _, category := range report.Categories {
-		fmt.Fprintf(w, "%s (%s): %d\n", category.Name, category.Range, category.Count)
-	}
-	fmt.Fprintln(w, "\nПОВТОРИ")
-	if len(report.Repeats) == 0 {
-		fmt.Fprintln(w, "Повторів немає.")
-	} else {
-		for _, repeat := range report.Repeats {
-			fmt.Fprintf(w, "%d сторінок — %d раз(и)\n", repeat.Pages, repeat.Count)
+func printReport(w io.Writer, subject string, dataset analyzer.GoldPriceSeries, report analyzer.Statistics, categories []analyzer.Category) {
+	fmt.Fprintf(w, "\nЦіна грама золота за рік %q: [", subject)
+	for i, price := range dataset.Prices {
+		if i > 0 {
+			fmt.Fprint(w, ", ")
 		}
+		fmt.Fprintf(w, "%.2f", price)
 	}
-	fmt.Fprintln(w, "\nПЕРЕВІРКА МЕЖ КАТЕГОРІЙ")
-	for _, pages := range []int{150, 151, 400, 401, 800, 801} {
-		fmt.Fprintf(w, "%d сторінок -> %s\n", pages, analyzer.CategoryName(pages))
+	fmt.Fprintln(w, "] PLN")
+	fmt.Fprintf(w, "Кількість спостережень: %d\n", report.Count)
+	fmt.Fprintf(w, "Сума: %.2f PLN\n", report.Sum)
+	fmt.Fprintf(w, "Мінімальна ціна: %.2f PLN\n", report.Min)
+	fmt.Fprintf(w, "Максимальна ціна: %.2f PLN\n", report.Max)
+	fmt.Fprintf(w, "Середня ціна: %.2f PLN\n", report.Average)
+	fmt.Fprintln(w, "Кількість значень за категоріями:")
+	for _, category := range categories {
+		fmt.Fprintf(w, "  %s: %d\n", category.Name, category.Count)
+	}
+	fmt.Fprintln(w, "\nПовтори:")
+	repeats := dataset.CalculateRepeats()
+	if len(repeats) == 0 {
+		fmt.Fprintln(w, "  повторів немає")
+	} else {
+		for _, repeat := range repeats {
+			fmt.Fprintf(w, "  %.2f PLN — %d появ(и)\n", repeat.Price, repeat.Frequency)
+		}
 	}
 }
