@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bookcatalog/analyzer"
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/books"
+	"github.com/viktoriaplakida-code/laba3/analyzer"
 )
 
 const (
