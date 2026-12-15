@@ -42,7 +42,7 @@ func NewBookDataset(category string, pages []int) (*BookDataset, error) {
 		return nil, errors.New("кількість значень має бути від 5 до 100")
 	}
 	if category == "" {
-		return nil, errors.New("категорія книг не може бути порожньою")
+		return nil, errors.New("жанр книг не може бути порожнім")
 	}
 	for _, value := range pages {
 		if value < MinPages || value > MaxPages {

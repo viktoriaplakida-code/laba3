@@ -55,14 +55,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func printHelp(w io.Writer) {
-	fmt.Fprintf(w, "%s — Варіант 29: Книжковий каталог\n", appName)
+	fmt.Fprintf(w, "%s — Варіант 27: Книжковий каталог\n", appName)
 	fmt.Fprintln(w, "Підкоманди:")
 	fmt.Fprintln(w, "  analyze  проаналізувати кількість сторінок книг")
 	fmt.Fprintln(w, "  help     показати довідку")
 	fmt.Fprintln(w, "  version  показати версію")
 	fmt.Fprintln(w, "\nВикористання:")
-	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\"")
-	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Вінниця\" --seed 42")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Фентезі\"")
+	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Фентезі\" --seed 42")
 }
 
 func runAnalyze(args []string, stdout, stderr io.Writer) int {
@@ -74,7 +74,7 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	hasSeed := false
 
 	fs.IntVar(&count, "count", 0, "кількість книг від 5 до 100")
-	fs.StringVar(&subject, "subject", "", "категорія книг")
+	fs.StringVar(&subject, "subject", "", "жанр книг")
 	fs.Func("seed", "seed для відтворюваної генерації", func(value string) error {
 		var err error
 		seed, err = parseSeed(value)
@@ -86,10 +86,10 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	})
 	fs.Usage = func() {
 		fmt.Fprintln(stdout, "Використання:")
-		fmt.Fprintln(stdout, "  analyze --count <5-100> --subject <категорія> [--seed <число>]")
+		fmt.Fprintln(stdout, "  analyze --count <5-100> --subject <жанр> [--seed <число>]")
 		fmt.Fprintln(stdout, "\nПараметри:")
 		fmt.Fprintln(stdout, "  --count   кількість книг від 5 до 100")
-		fmt.Fprintln(stdout, "  --subject категорія книг")
+		fmt.Fprintln(stdout, "  --subject жанр книг")
 		fmt.Fprintln(stdout, "  --seed    необов'язковий seed")
 	}
 
@@ -172,7 +172,7 @@ func parseSeed(value string) (int64, error) {
 }
 
 func printReport(w io.Writer, subject string, report analyzer.BookReport) {
-	fmt.Fprintf(w, "Книжкова категорія: %s\n", subject)
+	fmt.Fprintf(w, "Жанр книг: %s\n", subject)
 	fmt.Fprintf(w, "Кількість книг: %d\n", report.Count)
 	fmt.Fprintln(w, "Кількість сторінок кожної книги:")
 	for i, pages := range report.Pages {
