@@ -42,7 +42,7 @@ func NewBookDataset(category string, pages []int) (*BookDataset, error) {
 		return nil, errors.New("кількість значень має бути від 5 до 100")
 	}
 	if category == "" {
-		return nil, errors.New("категорія книг не може бути порожньою")
+		return nil, errors.New("жанр книг не може бути порожнім")
 	}
 	for _, value := range pages {
 		if value < MinPages || value > MaxPages {
@@ -72,13 +72,11 @@ func (d BookDataset) Analyze() (BookReport, error) {
 	if len(d.Pages) < 5 || len(d.Pages) > 100 {
 		return BookReport{}, errors.New("кількість значень має бути від 5 до 100")
 	}
-
 	report := BookReport{
-		Count:   len(d.Pages),
-		Pages:   append([]int(nil), d.Pages...),
-		Min:     d.Pages[0],
-		Max:     d.Pages[0],
-		Average: 0,
+		Count: len(d.Pages),
+		Pages: append([]int(nil), d.Pages...),
+		Min:   d.Pages[0],
+		Max:   d.Pages[0],
 	}
 	for _, pages := range d.Pages {
 		report.Sum += pages
@@ -122,7 +120,6 @@ func (d BookDataset) RepeatCounts() []RepeatCount {
 	for _, pages := range d.Pages {
 		frequencies[pages]++
 	}
-
 	values := make([]int, 0)
 	for pages, count := range frequencies {
 		if count > 1 {
@@ -130,7 +127,6 @@ func (d BookDataset) RepeatCounts() []RepeatCount {
 		}
 	}
 	sort.Ints(values)
-
 	var result []RepeatCount
 	for _, pages := range values {
 		result = append(result, RepeatCount{Pages: pages, Count: frequencies[pages]})
