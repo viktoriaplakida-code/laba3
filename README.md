@@ -13,6 +13,7 @@ go run . -- analyze --count 20 --subject "Фентезі" --seed 42
 go run . -- analyze --mode online --count 20 --subject "Фентезі" --seed 42 --save dataset.json
 go run . -- analyze --mode offline
 go run . -- analyze --mode offline --input dataset.json --report report-offline.html
+go run . -- compare --left before.json --right after.json --diff-output diff.json
 go run . -- analyze --mode online --count 20 --subject "Фентезі" --report report-online.html
 go run . -- help
 go run . -- analyze -h
@@ -32,6 +33,12 @@ online зберігається для сумісності з лаборато�
 `offline` не викликає генератор і читає `dataset.json` або явний `--input`.
 Прапорці `--count`, `--subject`, `--seed` і `--save` заборонені. Читання
 обмежено 1 MiB, допускається лише один JSON-документ.
+
+`compare` читає набори з `--left` і `--right`, порівнює жанр і значення
+`values` за позиціями та створює JSON-результат у `--diff-output`. Позиції
+нумеруються з 1; значення відсутньої позиції у diff записується як `null`.
+Поле `equal` враховує і збіг жанру, і збіг усіх значень. Час отримання
+набору не порівнюється.
 
 Наявні вихідні файли не перезаписуються: використовується створення з
 `O_EXCL`. Неповний файл невдалого запису видаляється.

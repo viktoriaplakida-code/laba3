@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -36,6 +37,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "analyze":
 		return runAnalyze(args[1:], stdout, stderr)
+	case "compare":
+		return runCompare(args[1:], stdout, stderr)
 	case "help":
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, "Помилка: підкоманда help не приймає параметри.")
@@ -60,6 +63,7 @@ func printHelp(w io.Writer) {
 	fmt.Fprintf(w, "%s — Варіант 27: Книжковий каталог\n", appName)
 	fmt.Fprintln(w, "Підкоманди:")
 	fmt.Fprintln(w, "  analyze  проаналізувати кількість сторінок книг")
+	fmt.Fprintln(w, "  compare  порівняти два JSON-набори")
 	fmt.Fprintln(w, "  help     показати довідку")
 	fmt.Fprintln(w, "  version  показати версію")
 	fmt.Fprintln(w, "\nВикористання:")
@@ -67,10 +71,115 @@ func printHelp(w io.Writer) {
 	fmt.Fprintln(w, "  go run . -- analyze --mode online --count 20 --subject \"Фентезі\" --seed 42 --save dataset.json")
 	fmt.Fprintln(w, "  go run . -- analyze --mode offline")
 	fmt.Fprintln(w, "  go run . -- analyze --mode offline --input dataset.json --report report-offline.html")
+	fmt.Fprintln(w, "  go run . -- compare --left before.json --right after.json --diff-output diff.json")
 	fmt.Fprintln(w, "\nРежими:")
 	fmt.Fprintln(w, "  online   викликає генератор (типово)")
 	fmt.Fprintln(w, "  offline  читає лише JSON-файл; типовий шлях dataset.json")
 	fmt.Fprintln(w, "\nУ режимі offline заборонено --count, --subject, --seed і --save.")
+}
+
+type datasetChange struct {
+	Index  int  `json:"index"`
+	Before *int `json:"before"`
+	After  *int `json:"after"`
+}
+
+type datasetDiff struct {
+	Equal       bool            `json:"equal"`
+	SameSubject bool            `json:"same_subject"`
+	Changes     []datasetChange `json:"changes"`
+}
+
+func runCompare(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	leftPath := ""
+	rightPath := ""
+	diffOutput := ""
+	fs.StringVar(&leftPath, "left", "", "лівий JSON-набір")
+	fs.StringVar(&rightPath, "right", "", "правий JSON-набір")
+	fs.StringVar(&diffOutput, "diff-output", "", "шлях нового JSON-файла з результатом")
+	fs.Usage = func() {
+		printHelp(stdout)
+	}
+
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		fmt.Fprintln(stderr, "Помилка: неправильні аргументи або прапорець.")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintf(stderr, "Помилка: зайві аргументи: %q.\n", strings.Join(fs.Args(), " "))
+		return 2
+	}
+	for _, required := range []struct {
+		name  string
+		value string
+	}{
+		{name: "left", value: leftPath},
+		{name: "right", value: rightPath},
+		{name: "diff-output", value: diffOutput},
+	} {
+		if strings.TrimSpace(required.value) == "" {
+			fmt.Fprintf(stderr, "Помилка: обов'язковий прапорець --%s не передано або він порожній.\n", required.name)
+			return 2
+		}
+	}
+
+	left, err := analyzer.ReadDatasetFile(leftPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка читання набору %q: %v\n", leftPath, err)
+		return 1
+	}
+	right, err := analyzer.ReadDatasetFile(rightPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка читання набору %q: %v\n", rightPath, err)
+		return 1
+	}
+
+	result := compareDatasets(left, right)
+	raw, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка підготовки JSON: %v\n", err)
+		return 1
+	}
+	raw = append(raw, '\n')
+	if err := analyzer.WriteNewFile(diffOutput, raw); err != nil {
+		fmt.Fprintf(stderr, "Помилка запису JSON %q: %v\n", diffOutput, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Результат порівняння збережено: %s\n", diffOutput)
+	return 0
+}
+
+func compareDatasets(left, right *analyzer.Dataset) datasetDiff {
+	changes := make([]datasetChange, 0)
+	count := len(left.Values)
+	if len(right.Values) > count {
+		count = len(right.Values)
+	}
+	for i := 0; i < count; i++ {
+		change := datasetChange{Index: i + 1}
+		if i < len(left.Values) {
+			value := left.Values[i]
+			change.Before = &value
+		}
+		if i < len(right.Values) {
+			value := right.Values[i]
+			change.After = &value
+		}
+		if change.Before == nil || change.After == nil || *change.Before != *change.After {
+			changes = append(changes, change)
+		}
+	}
+	sameSubject := left.Subject == right.Subject
+	return datasetDiff{
+		Equal:       sameSubject && len(changes) == 0,
+		SameSubject: sameSubject,
+		Changes:     changes,
+	}
 }
 
 func runAnalyze(args []string, stdout, stderr io.Writer) int {
