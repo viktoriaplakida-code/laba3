@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <style>
+    :root { color-scheme: light; --ink:#172033; --muted:#5d6678; --accent:#315baf; --line:#dfe5ef; --soft:#f5f7fb; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:#eef2f8; line-height:1.45; }
+    main { width:min(1100px,calc(100% - 32px)); margin:24px auto; }
+    header { background:white; border:1px solid var(--line); border-radius:14px; padding:24px; }
+    h1 { margin:0 0 8px; font-size:clamp(1.5rem,4vw,2.25rem); }
+    h2 { margin:0 0 12px; font-size:1.15rem; }
+    .subtitle { margin:0; color:var(--muted); overflow-wrap:anywhere; }
+    .meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-top:18px; }
+    .meta div { background:var(--soft); border-radius:8px; padding:10px 12px; overflow-wrap:anywhere; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+    .card { background:white; border:1px solid var(--line); border-radius:12px; padding:16px; }
+    .card strong { display:block; font-size:1.55rem; color:var(--accent); }
+    section { background:white; border:1px solid var(--line); border-radius:12px; padding:20px; margin-top:16px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:520px; }
+    th,td { border-bottom:1px solid var(--line); padding:10px 12px; text-align:left; }
+    th { background:var(--soft); }
+    .muted { color:var(--muted); }
+    .note { border-left:4px solid var(--accent); padding-left:12px; }
+    @media (max-width:600px) { main{width:min(100% - 16px,1100px); margin:8px auto;} header,section{padding:14px;} }
+    @media print { body{background:white;} main{width:100%;margin:0;} section,header{break-inside:avoid;} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>{{.Title}}</h1>
+    <p class="subtitle">Варіант {{.Variant}} · Предметний параметр: <strong>{{.Subject}}</strong></p>
+    <div class="meta">
+      <div><strong>Походження</strong><br>{{.Origin}}</div>
+      <div><strong>Режим поточного запуску</strong><br>{{.Mode}}</div>
+      <div><strong>Час отримання набору</strong><br>{{.RetrievedAt}}</div>
+      <div><strong>Час створення звіту</strong><br>{{.CreatedAt}}</div>
+    </div>
+  </header>
+
+  <div class="cards" aria-label="Основні показники">
+    <div class="card"><span>Кількість</span><strong>{{.Count}}</strong></div>
+    <div class="card"><span>Сума</span><strong>{{.Sum}}</strong></div>
+    <div class="card"><span>Мінімум</span><strong>{{.Min}}</strong></div>
+    <div class="card"><span>Максимум</span><strong>{{.Max}}</strong></div>
+    <div class="card"><span>Середнє</span><strong>{{printf "%.2f" .Average}}</strong></div>
+  </div>
+
+  <section>
+    <h2>Повний набір значень</h2>
+    <p class="muted note">У таблиці наведено початкові значення у порядку збереження; одиниця вимірювання — {{.Units}}.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Позиція</th><th>Кількість сторінок</th><th>Категорія</th></tr></thead>
+        <tbody>
+        {{range $i, $pages := .Pages}}
+          <tr><td>{{addOne $i}}</td><td>{{$pages}}</td><td>{{categoryName $pages}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Категорії</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Категорія</th><th>Діапазон</th><th>Кількість</th></tr></thead>
+        <tbody>
+        {{range .Categories}}
+          <tr><td>{{.Name}}</td><td>{{.Range}} {{$.Units}}</td><td>{{.Count}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Повтори</h2>
+    {{if .HasRepeats}}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Значення, {{.Units}}</th><th>Частота</th></tr></thead>
+        <tbody>
+        {{range .Repeats}}
+          <tr><td>{{.Pages}}</td><td>{{.Count}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+      <p>Повторів немає.</p>
+    {{end}}
+  </section>
+
+  <section>
+    <h2>Пояснення показників</h2>
+    <p>Сума, мінімум і максимум обчислюються із збережених первинних значень. Середнє дорівнює сумі, поділеній на кількість. У цьому звіті відображення середнього округлюється до двох знаків після коми; первинні значення та повторний аналіз не округлюються.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/books"
@@ -15,7 +17,7 @@ import (
 
 const (
 	appName = "Книжковий каталог"
-	version = "lab-03"
+	version = "lab-04"
 )
 
 func main() {
@@ -62,19 +64,33 @@ func printHelp(w io.Writer) {
 	fmt.Fprintln(w, "  version  показати версію")
 	fmt.Fprintln(w, "\nВикористання:")
 	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Фентезі\"")
-	fmt.Fprintln(w, "  go run . -- analyze --count 20 --subject \"Фентезі\" --seed 42")
+	fmt.Fprintln(w, "  go run . -- analyze --mode online --count 20 --subject \"Фентезі\" --seed 42 --save dataset.json")
+	fmt.Fprintln(w, "  go run . -- analyze --mode offline")
+	fmt.Fprintln(w, "  go run . -- analyze --mode offline --input dataset.json --report report-offline.html")
+	fmt.Fprintln(w, "\nРежими:")
+	fmt.Fprintln(w, "  online   викликає генератор (типово)")
+	fmt.Fprintln(w, "  offline  читає лише JSON-файл; типовий шлях dataset.json")
+	fmt.Fprintln(w, "\nУ режимі offline заборонено --count, --subject, --seed і --save.")
 }
 
 func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	mode := "online"
 	count := 0
 	subject := ""
 	seed := int64(0)
 	hasSeed := false
+	savePath := ""
+	inputPath := "dataset.json"
+	reportPath := ""
 
+	fs.StringVar(&mode, "mode", "online", "режим: online або offline")
 	fs.IntVar(&count, "count", 0, "кількість книг від 5 до 100")
 	fs.StringVar(&subject, "subject", "", "жанр книг")
+	fs.StringVar(&savePath, "save", "", "шлях нового JSON-файла")
+	fs.StringVar(&inputPath, "input", "dataset.json", "вхідний JSON-файл")
+	fs.StringVar(&reportPath, "report", "", "шлях нового HTML-звіту")
 	fs.Func("seed", "seed для відтворюваної генерації", func(value string) error {
 		var err error
 		seed, err = parseSeed(value)
@@ -85,12 +101,7 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(stdout, "Використання:")
-		fmt.Fprintln(stdout, "  analyze --count <5-100> --subject <жанр> [--seed <число>]")
-		fmt.Fprintln(stdout, "\nПараметри:")
-		fmt.Fprintln(stdout, "  --count   кількість книг від 5 до 100")
-		fmt.Fprintln(stdout, "  --subject жанр книг")
-		fmt.Fprintln(stdout, "  --seed    необов'язковий seed")
+		printHelp(stdout)
 	}
 
 	if err := fs.Parse(args); err != nil {
@@ -105,9 +116,11 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	explicit := make(map[string]bool)
 	countSet := false
 	subjectSet := false
 	fs.Visit(func(f *flag.Flag) {
+		explicit[f.Name] = true
 		if f.Name == "count" {
 			countSet = true
 		}
@@ -115,52 +128,184 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 			subjectSet = true
 		}
 	})
-	if !countSet {
-		fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --count не передано.")
+	if explicit["seed"] {
+		hasSeed = true
+	}
+	mode = strings.TrimSpace(mode)
+	if mode != "online" && mode != "offline" {
+		fmt.Fprintf(stderr, "Помилка: невідомий режим %q; очікується online або offline.\n", mode)
 		return 2
 	}
-	if count < 5 || count > 100 {
-		fmt.Fprintln(stderr, "Помилка: --count має бути від 5 до 100.")
+	if explicit["save"] && strings.TrimSpace(savePath) == "" {
+		fmt.Fprintln(stderr, "Помилка: --save не може бути порожнім.")
 		return 2
 	}
-	if !subjectSet {
-		fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --subject не передано.")
+	if explicit["input"] && strings.TrimSpace(inputPath) == "" {
+		fmt.Fprintln(stderr, "Помилка: --input не може бути порожнім.")
 		return 2
 	}
-	subject = strings.TrimSpace(subject)
-	if subject == "" {
-		fmt.Fprintln(stderr, "Помилка: --subject не може бути порожнім.")
+	if explicit["report"] && strings.TrimSpace(reportPath) == "" {
+		fmt.Fprintln(stderr, "Помилка: --report не може бути порожнім.")
 		return 2
 	}
-	if utf8.RuneCountInString(subject) > 100 {
-		fmt.Fprintln(stderr, "Помилка: --subject не може бути довшим за 100 символів.")
-		return 2
-	}
-
-	var values []int
-	var err error
-	if hasSeed {
-		values, err = books.GenerateWithSeed(count, subject, seed)
+	if mode == "offline" {
+		for _, name := range []string{"count", "subject", "seed", "save"} {
+			if explicit[name] {
+				fmt.Fprintf(stderr, "Помилка: прапорець --%s заборонено в режимі offline.\n", name)
+				return 2
+			}
+		}
 	} else {
-		values, err = books.Generate(count, subject)
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "Помилка генерації: %v\n", err)
-		return 2
+		if !countSet {
+			fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --count не передано.")
+			return 2
+		}
+		if !subjectSet {
+			fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --subject не передано.")
+			return 2
+		}
 	}
 
-	dataset, err := analyzer.NewBookDataset(subject, values)
-	if err != nil {
-		fmt.Fprintf(stderr, "Помилка даних: %v\n", err)
-		return 3
+	if explicit["save"] && explicit["report"] {
+		same, err := pathsEqual(savePath, reportPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка перевірки шляхів: %v\n", err)
+			return 2
+		}
+		if same {
+			fmt.Fprintln(stderr, "Помилка: --save і --report повинні вказувати різні файли.")
+			return 2
+		}
 	}
+	if mode == "offline" && explicit["report"] {
+		same, err := pathsEqual(inputPath, reportPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка перевірки шляхів: %v\n", err)
+			return 2
+		}
+		if same {
+			fmt.Fprintln(stderr, "Помилка: --input і --report повинні вказувати різні файли.")
+			return 2
+		}
+	}
+
+	var dataset *analyzer.BookDataset
+	var data *analyzer.Dataset
+	if mode == "offline" {
+		path := inputPath
+		var err error
+		data, err = analyzer.ReadDatasetFile(path)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка читання даних: %v\n", err)
+			return 1
+		}
+		dataset, err = analyzer.NewBookDataset(data.Subject, data.Values)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка даних: %v\n", err)
+			return 1
+		}
+	} else {
+		if count < 5 || count > 100 {
+			fmt.Fprintln(stderr, "Помилка: --count має бути від 5 до 100.")
+			return 2
+		}
+		subject = strings.TrimSpace(subject)
+		if subject == "" {
+			fmt.Fprintln(stderr, "Помилка: --subject не може бути порожнім.")
+			return 2
+		}
+		if utf8.RuneCountInString(subject) > 100 {
+			fmt.Fprintln(stderr, "Помилка: --subject не може бути довшим за 100 символів.")
+			return 2
+		}
+
+		var values []int
+		var err error
+		if hasSeed {
+			values, err = books.GenerateWithSeed(count, subject, seed)
+		} else {
+			values, err = books.Generate(count, subject)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка генерації: %v\n", err)
+			return 1
+		}
+		dataset, err = analyzer.NewBookDataset(subject, values)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка даних: %v\n", err)
+			return 1
+		}
+		retrievedAt := time.Now().Format(time.RFC3339)
+		data = analyzer.NewDataset(subject, values, retrievedAt, "навчальний генератор books", seedPtr(hasSeed, seed))
+	}
+
 	report, err := dataset.Analyze()
 	if err != nil {
 		fmt.Fprintf(stderr, "Помилка аналізу: %v\n", err)
-		return 3
+		return 1
 	}
-	printReport(stdout, subject, report)
+
+	var jsonBytes []byte
+	if explicit["save"] {
+		jsonBytes, err = analyzer.EncodeDataset(data)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка підготовки JSON: %v\n", err)
+			return 1
+		}
+	}
+
+	var htmlBytes []byte
+	if explicit["report"] {
+		htmlBytes, err = analyzer.RenderReport(data, report, mode, time.Now())
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка підготовки HTML: %v\n", err)
+			return 1
+		}
+	}
+
+	if explicit["save"] {
+		err = analyzer.WriteNewFile(savePath, jsonBytes)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка запису JSON %q: %v\n", savePath, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "JSON-набір збережено: %s\n", savePath)
+	}
+
+	if explicit["report"] {
+		err = analyzer.WriteNewFile(reportPath, htmlBytes)
+		if err != nil {
+			if explicit["save"] {
+				fmt.Fprintf(stderr, "JSON-файл уже створено: %s\n", savePath)
+			}
+			fmt.Fprintf(stderr, "Помилка запису HTML %q: %v\n", reportPath, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "HTML-звіт збережено: %s\n", reportPath)
+	}
+
+	printReport(stdout, data.Subject, report)
 	return 0
+}
+
+func pathsEqual(a, b string) (bool, error) {
+	aa, err := filepath.Abs(filepath.Clean(a))
+	if err != nil {
+		return false, err
+	}
+	bb, err := filepath.Abs(filepath.Clean(b))
+	if err != nil {
+		return false, err
+	}
+	return strings.EqualFold(aa, bb), nil
+}
+
+func seedPtr(hasSeed bool, seed int64) *int64 {
+	if !hasSeed {
+		return nil
+	}
+	value := seed
+	return &value
 }
 
 func parseSeed(value string) (int64, error) {

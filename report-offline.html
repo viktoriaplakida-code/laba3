@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Звіт про книжковий каталог</title>
+  <style>
+    :root { color-scheme: light; --ink:#172033; --muted:#5d6678; --accent:#315baf; --line:#dfe5ef; --soft:#f5f7fb; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:#eef2f8; line-height:1.45; }
+    main { width:min(1100px,calc(100% - 32px)); margin:24px auto; }
+    header { background:white; border:1px solid var(--line); border-radius:14px; padding:24px; }
+    h1 { margin:0 0 8px; font-size:clamp(1.5rem,4vw,2.25rem); }
+    h2 { margin:0 0 12px; font-size:1.15rem; }
+    .subtitle { margin:0; color:var(--muted); overflow-wrap:anywhere; }
+    .meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-top:18px; }
+    .meta div { background:var(--soft); border-radius:8px; padding:10px 12px; overflow-wrap:anywhere; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+    .card { background:white; border:1px solid var(--line); border-radius:12px; padding:16px; }
+    .card strong { display:block; font-size:1.55rem; color:var(--accent); }
+    section { background:white; border:1px solid var(--line); border-radius:12px; padding:20px; margin-top:16px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:520px; }
+    th,td { border-bottom:1px solid var(--line); padding:10px 12px; text-align:left; }
+    th { background:var(--soft); }
+    .muted { color:var(--muted); }
+    .note { border-left:4px solid var(--accent); padding-left:12px; }
+    @media (max-width:600px) { main{width:min(100% - 16px,1100px); margin:8px auto;} header,section{padding:14px;} }
+    @media print { body{background:white;} main{width:100%;margin:0;} section,header{break-inside:avoid;} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Звіт про книжковий каталог</h1>
+    <p class="subtitle">Варіант 27 · Предметний параметр: <strong>Фентезі</strong></p>
+    <div class="meta">
+      <div><strong>Походження</strong><br>навчальний генератор books</div>
+      <div><strong>Режим поточного запуску</strong><br>offline</div>
+      <div><strong>Час отримання набору</strong><br>2026-12-16T21:43:16&#43;02:00</div>
+      <div><strong>Час створення звіту</strong><br>2026-12-16T21:43:27&#43;02:00</div>
+    </div>
+  </header>
+
+  <div class="cards" aria-label="Основні показники">
+    <div class="card"><span>Кількість</span><strong>20</strong></div>
+    <div class="card"><span>Сума</span><strong>15470</strong></div>
+    <div class="card"><span>Мінімум</span><strong>50</strong></div>
+    <div class="card"><span>Максимум</span><strong>1710</strong></div>
+    <div class="card"><span>Середнє</span><strong>773.50</strong></div>
+  </div>
+
+  <section>
+    <h2>Повний набір значень</h2>
+    <p class="muted note">У таблиці наведено початкові значення у порядку збереження; одиниця вимірювання — сторінок.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Позиція</th><th>Кількість сторінок</th><th>Категорія</th></tr></thead>
+        <tbody>
+        
+          <tr><td>1</td><td>1607</td><td>Дуже велика</td></tr>
+        
+          <tr><td>2</td><td>50</td><td>Коротка</td></tr>
+        
+          <tr><td>3</td><td>902</td><td>Дуже велика</td></tr>
+        
+          <tr><td>4</td><td>1665</td><td>Дуже велика</td></tr>
+        
+          <tr><td>5</td><td>738</td><td>Велика</td></tr>
+        
+          <tr><td>6</td><td>86</td><td>Коротка</td></tr>
+        
+          <tr><td>7</td><td>1446</td><td>Дуже велика</td></tr>
+        
+          <tr><td>8</td><td>222</td><td>Середня</td></tr>
+        
+          <tr><td>9</td><td>84</td><td>Коротка</td></tr>
+        
+          <tr><td>10</td><td>1196</td><td>Дуже велика</td></tr>
+        
+          <tr><td>11</td><td>548</td><td>Велика</td></tr>
+        
+          <tr><td>12</td><td>254</td><td>Середня</td></tr>
+        
+          <tr><td>13</td><td>620</td><td>Велика</td></tr>
+        
+          <tr><td>14</td><td>463</td><td>Велика</td></tr>
+        
+          <tr><td>15</td><td>245</td><td>Середня</td></tr>
+        
+          <tr><td>16</td><td>628</td><td>Велика</td></tr>
+        
+          <tr><td>17</td><td>245</td><td>Середня</td></tr>
+        
+          <tr><td>18</td><td>1381</td><td>Дуже велика</td></tr>
+        
+          <tr><td>19</td><td>1380</td><td>Дуже велика</td></tr>
+        
+          <tr><td>20</td><td>1710</td><td>Дуже велика</td></tr>
+        
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Категорії</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Категорія</th><th>Діапазон</th><th>Кількість</th></tr></thead>
+        <tbody>
+        
+          <tr><td>Короткі</td><td>20–150 сторінок</td><td>3</td></tr>
+        
+          <tr><td>Середні</td><td>151–400 сторінок</td><td>4</td></tr>
+        
+          <tr><td>Великі</td><td>401–800 сторінок</td><td>5</td></tr>
+        
+          <tr><td>Дуже великі</td><td>801–2000 сторінок</td><td>8</td></tr>
+        
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Повтори</h2>
+    
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Значення, сторінок</th><th>Частота</th></tr></thead>
+        <tbody>
+        
+          <tr><td>245</td><td>2</td></tr>
+        
+        </tbody>
+      </table>
+    </div>
+    
+  </section>
+
+  <section>
+    <h2>Пояснення показників</h2>
+    <p>Сума, мінімум і максимум обчислюються із збережених первинних значень. Середнє дорівнює сумі, поділеній на кількість. У цьому звіті відображення середнього округлюється до двох знаків після коми; первинні значення та повторний аналіз не округлюються.</p>
+  </section>
+</main>
+</body>
+</html>
